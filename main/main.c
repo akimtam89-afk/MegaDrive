@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
-#include <ctype.h>
+#include <stdbool.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <inttypes.h>
