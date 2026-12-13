@@ -23,6 +23,8 @@ idf_component_register(
         "${GWENESIS_DIR}/savestate"
         "${GWENESIS_DIR}/sound"
         "${GWENESIS_DIR}/vdp"
+
+    REQUIRES driver fatfs sdmmc
 )
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
