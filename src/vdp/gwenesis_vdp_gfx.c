@@ -35,14 +35,13 @@ __license__ = "GPLv3"
 
 typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
-#include "stm32h7b0xx.h"
+
 extern unsigned char* VRAM;
 
 #else
 
 typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
-typedef unsigned int uint32_t;
 extern unsigned char VRAM[];
 
 #endif
@@ -544,6 +543,7 @@ unsigned int get_hscroll_vram(int line)
     unsigned int table = REG13_HSCROLL_ADDRESS ;
     int idx;
 
+idx = 0;
     switch (mode)
     {
     case 0: // Full screen scrolling
