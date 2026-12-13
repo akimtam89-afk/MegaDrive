@@ -1,0 +1,3 @@
+[submodule "components/esp32-nesemu"]
+	path = components/esp32-nesemu
+	url = https://github.com/espressif/esp32-nesemu.git
