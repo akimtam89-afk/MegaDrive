@@ -5,13 +5,12 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <inttypes.h>
-#include <unistd.h>
-#include <sys/select.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
+#include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_err.h"
 #include "esp_vfs_fat.h"
@@ -289,35 +288,28 @@ void app_main(void)
     printf("\nType a game number (1-%u) and press Enter.\n",(unsigned)game_count);
     char input_digit = 0;
     while (1) {
-        fd_set read_fds;
-        FD_ZERO(&read_fds);
-        FD_SET(STDIN_FILENO, &read_fds);
-        struct timeval timeout = { .tv_sec = 0, .tv_usec = 100000 };
-        int ready = select(STDIN_FILENO + 1, &read_fds, NULL, NULL, &timeout);
-
-        if (ready > 0 && FD_ISSET(STDIN_FILENO, &read_fds)) {
-            char ch;
-            if (read(STDIN_FILENO, &ch, 1) == 1) {
-                if (ch >= '1' && ch <= '9') {
-                    input_digit = ch;
-                } else if (ch == '\n' || ch == '\r') {
-                    if (input_digit != 0) {
-                        size_t index = (size_t)(input_digit - '1');
-                        if (index < game_count) {
-                            show_selected(index);
-                            printf("Selected %s. Reset board to return to menu.\n", games[index]);
-                        } else {
-                            printf("No game at that number.\n");
-                        }
-                        printf("Reset board to return to the list.\n");
-                        input_digit = 0;
+        uint8_t ch;
+        /* Read directly from the ESP32 console UART RX buffer. */
+        int received = uart_read_bytes(UART_NUM_0, &ch, 1, pdMS_TO_TICKS(100));
+        if (received == 1) {
+            if (ch >= '1' && ch <= '9') {
+                input_digit = (char)ch;
+            } else if (ch == '\n' || ch == '\r') {
+                if (input_digit != 0) {
+                    size_t index = (size_t)(input_digit - '1');
+                    if (index < game_count) {
+                        show_selected(index);
+                        printf("Selected %s. Reset board to return to menu.\n", games[index]);
+                    } else {
+                        printf("No game at that number.\n");
                     }
-                } else if (ch == 8 || ch == 127) {
+                    printf("Reset board to return to the list.\n");
                     input_digit = 0;
                 }
+            } else if (ch == 8 || ch == 127) {
+                input_digit = 0;
             }
         }
-        /* Explicit yield also protects against VFS implementations without select timeout support. */
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
