@@ -85,7 +85,9 @@ enum gwenesis_bus_pad_button
     PAD_S
 };
 
-#if GNW_TARGET_MARIO != 0 | GNW_TARGET_ZELDA != 0
+#if GNW_ROM_FROM_SD
+int load_cartridge_from_file(const char *path);
+#elif GNW_TARGET_MARIO != 0 | GNW_TARGET_ZELDA != 0
 void load_cartridge();
 #else
 void load_cartridge(unsigned char *buffer, size_t size);
