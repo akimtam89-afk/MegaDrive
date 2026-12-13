@@ -165,7 +165,7 @@ static void init_tft(void)
     tft_command(0x01); vTaskDelay(pdMS_TO_TICKS(150));
     tft_command(0x11); vTaskDelay(pdMS_TO_TICKS(120));
     tft_command(0x3A); tft_data8(0x55);
-    tft_command(0x36); tft_data8(0xE8); /* Keep tested landscape orientation. */
+    tft_command(0x36); tft_data8(0x68); /* Landscape, upright, not mirrored. */
     tft_command(0x29); vTaskDelay(pdMS_TO_TICKS(100));
 }
 
