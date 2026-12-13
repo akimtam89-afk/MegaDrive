@@ -29,6 +29,10 @@ Pinned upstream commit: `693e378643dd4810665e52c0ec02bd9f64559c50`
 5. Add battery-backed SRAM persistence, then investigate save states.
 6. Add audio only after stable video and input.
 
+## ROM storage constraint
+
+The Espressif Nofrendo port expects a contiguous ROM image returned by `osd_getromdata()` and the original demo stores it in a dedicated flash partition mapped with `esp_partition_mmap`. The CYD has no PSRAM and only 4 MB flash, so the CYD port must preserve the SD browser but stage the selected ROM into a dedicated data partition before starting the core. The partition layout and maximum supported ROM size must be calculated against the actual firmware size; do not assume every NES ROM fits. A direct SD page cache is not a drop-in replacement because Nofrendo expects contiguous PRG/CHR ROM pointers.
+
 ## Important
 
 - This branch is a work-in-progress port, not yet a playable firmware.
