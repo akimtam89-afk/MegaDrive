@@ -1,7 +1,7 @@
 # Build the portable Nofrendo core from the pinned Espressif submodule.
 set(NOFRENDO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../esp32-nesemu/components/nofrendo")
 
-file(GLOB_RECURSE NOFRENDO_SOURCES CONFIGURE_DEPENDS
+file(GLOB_RECURSE NOFRENDO_SOURCES
     "${NOFRENDO_ROOT}/*.c"
 )
 
