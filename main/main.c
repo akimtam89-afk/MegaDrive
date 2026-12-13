@@ -285,6 +285,14 @@ void app_main(void)
     for (size_t i=0;i<game_count;i++) ESP_LOGI(TAG,"%u: %s",(unsigned)(i+1),games[i]);
     draw_menu(game_count?"SD OK - ROM FILES FOUND":"SD OK - NO GEN FILES");
 
+    /* Install the UART0 RX driver before reading console input. */
+    esp_err_t uart_err = uart_driver_install(UART_NUM_0, 1024, 0, 0, NULL, 0);
+    if (uart_err != ESP_OK && uart_err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGE(TAG, "UART0 driver install failed: %s", esp_err_to_name(uart_err));
+    } else {
+        ESP_LOGI(TAG, "UART0 input ready");
+    }
+
     printf("\nType a game number (1-%u) and press Enter.\n",(unsigned)game_count);
     char input_digit = 0;
     while (1) {
