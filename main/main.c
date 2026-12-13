@@ -149,59 +149,6 @@ static void init_tft(void)
     tft_command(0x29); vTaskDelay(pdMS_TO_TICKS(100));
 }
 
-static void fill_rect(int x, int y, int w, int h, uint16_t color)
-{
-    if (x<0 || y<0 || x+w>WIDTH || y+h>HEIGHT || w<=0 || h<=0) return;
-    uint8_t line[WIDTH*2];
-    for (int i=0;i<w;i++) { line[2*i]=color>>8; line[2*i+1]=color&0xFF; }
-    set_window(x,y,x+w-1,y+h-1);
-    gpio_set_level(TFT_DC,1);
-    for (int row=0;row<h;row++) {
-        spi_transaction_t t={.length=w*16,.tx_buffer=line};
-        ESP_ERROR_CHECK(spi_device_polling_transmit(tft,&t));
-    }
-}
-
-static void draw_text(int x, int y, const char *s, uint16_t fg, uint16_t bg)
-{
-    uint8_t rowbuf[WIDTH*2];
-    int n=(int)strlen(s);
-    int w=n*6;
-    if (w>WIDTH-x) w=WIDTH-x;
-    if (w<=0 || y<0 || y+7>=HEIGHT) return;
-    set_window(x,y,x+w-1,y+7);
-    gpio_set_level(TFT_DC,1);
-    for (int py=0;py<8;py++) {
-        for (int px=0;px<w;px++) {
-            int ci=px/6, cx=px%6;
-            uint8_t g[5]={0};
-            if (ci<n && cx<5) glyph5x7(s[ci],g);
-            bool on=(ci<n && cx<5 && py<7 && ((g[cx]>>py)&1));
-            uint16_t c=on?fg:bg;
-            rowbuf[2*px]=c>>8; rowbuf[2*px+1]=c&0xFF;
-        }
-        tft_data(rowbuf,w*2);
-    }
-}
-
-static void init_tft(void)
-{
-    gpio_config_t io={.pin_bit_mask=(1ULL<<TFT_DC)|(1ULL<<TFT_BL),.mode=GPIO_MODE_OUTPUT};
-    ESP_ERROR_CHECK(gpio_config(&io));
-    gpio_set_level(TFT_BL,1);
-    spi_bus_config_t bus={.mosi_io_num=TFT_MOSI,.miso_io_num=-1,.sclk_io_num=TFT_SCLK,
-        .quadwp_io_num=-1,.quadhd_io_num=-1,.max_transfer_sz=WIDTH*HEIGHT*2};
-    ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST,&bus,SPI_DMA_CH_AUTO));
-    spi_device_interface_config_t dev={.clock_speed_hz=40000000,.mode=0,.spics_io_num=TFT_CS,.queue_size=1};
-    ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST,&dev,&tft));
-    vTaskDelay(pdMS_TO_TICKS(100));
-    tft_command(0x01); vTaskDelay(pdMS_TO_TICKS(150));
-    tft_command(0x11); vTaskDelay(pdMS_TO_TICKS(120));
-    tft_command(0x3A); tft_data8(0x55);
-    tft_command(0x36); tft_data8(0x68); /* Landscape, upright, not mirrored. */
-    tft_command(0x29); vTaskDelay(pdMS_TO_TICKS(100));
-}
-
 void app_main(void)
 {
     ESP_LOGI(TAG, "CYD ILI9341 display test starting");
