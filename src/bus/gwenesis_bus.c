@@ -58,12 +58,13 @@ void bus_log(const char *subs, const char *fmt, ...) {
 #endif
 
 // Setup M68k memories ROM & RAM
-#if GNW_TARGET_MARIO != 0 | GNW_TARGET_ZELDA != 0
-
+#if GNW_ROM_FROM_SD
 #include "rom_manager.h"
-unsigned char *M68K_RAM=(void *)(uint32_t)(0); // 68K RAM 
+unsigned char M68K_RAM[MAX_RAM_SIZE];
+#elif GNW_TARGET_MARIO != 0 | GNW_TARGET_ZELDA != 0
+#include "rom_manager.h"
+unsigned char *M68K_RAM=(void *)(uint32_t)(0); // 68K RAM
 #else
-
 unsigned char ROM_DATA[MAX_ROM_SIZE]; // 68K Main Program (uncompressed)
 unsigned char M68K_RAM[MAX_RAM_SIZE];    // 68K RAM
 #endif
@@ -85,7 +86,22 @@ int tmss_count = 0;
  ******************************************************************************/
 
 
-#if GNW_TARGET_MARIO != 0 | GNW_TARGET_ZELDA != 0
+#if GNW_ROM_FROM_SD
+int load_cartridge_from_file(const char *path)
+{
+    if (rom_manager_open(path) != 0) return -1;
+    if (rom_manager_size() < 0x200) {
+        rom_manager_close();
+        return -1;
+    }
+    memset(M68K_RAM, 0, MAX_RAM_SIZE);
+    memset(ZRAM, 0, MAX_Z80_RAM_SIZE);
+    z80_set_memory(ZRAM);
+    z80_pulse_reset();
+    set_region();
+    return 0;
+}
+#elif GNW_TARGET_MARIO != 0 | GNW_TARGET_ZELDA != 0
 
 void load_cartridge()
 {
