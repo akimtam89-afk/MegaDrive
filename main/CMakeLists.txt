@@ -4,6 +4,7 @@ idf_component_register(
     SRCS
         "main.c"
         "${GWENESIS_DIR}/bus/gwenesis_bus.c"
+        "${GWENESIS_DIR}/bus/rom_manager.c"
         "${GWENESIS_DIR}/cpus/M68K/m68kcpu.c"
         "${GWENESIS_DIR}/cpus/Z80/Z80.c"
         "${GWENESIS_DIR}/io/gwenesis_io.c"
@@ -30,4 +31,5 @@ idf_component_register(
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
     GNW_TARGET_MARIO=0
     GNW_TARGET_ZELDA=0
+    GNW_ROM_FROM_SD=1
 )
