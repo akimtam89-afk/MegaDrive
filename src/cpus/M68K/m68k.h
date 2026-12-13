@@ -151,19 +151,27 @@
 
 // 16/32 bits acces to RAM/ROM
 
-#if GNW_TARGET_MARIO != 0 | GNW_TARGET_ZELDA != 0
-
-	extern unsigned char *ROM_DATA;
-	extern unsigned char *M68K_RAM;
-#else
-
-	extern unsigned char ROM_DATA[];
-	extern unsigned char M68K_RAM[];
-#endif
-
+#if GNW_ROM_FROM_SD
+extern unsigned char M68K_RAM[];
+unsigned char rom_manager_read8(unsigned int address);
+unsigned short rom_manager_read16(unsigned int address);
+unsigned int rom_manager_read32(unsigned int address);
+#define FETCH8ROM(A) (rom_manager_read8((unsigned int)(A)))
+#define FETCH16ROM(A) (rom_manager_read16((unsigned int)(A)))
+#define FETCH32ROM(A) (rom_manager_read32((unsigned int)(A)))
+#elif GNW_TARGET_MARIO != 0 | GNW_TARGET_ZELDA != 0
+extern unsigned char *ROM_DATA;
+extern unsigned char *M68K_RAM;
 #define FETCH8ROM(A) ((ROM_DATA[((A) ^ 1)]))
 #define FETCH16ROM(A) ((*(unsigned short *)&ROM_DATA[(A)]))
 #define FETCH32ROM(A) ( (*(unsigned int *)&ROM_DATA[(A)] << 16) | (*(unsigned int *)&ROM_DATA[(A)] >> 16) )
+#else
+extern unsigned char ROM_DATA[];
+extern unsigned char M68K_RAM[];
+#define FETCH8ROM(A) ((ROM_DATA[((A) ^ 1)]))
+#define FETCH16ROM(A) ((*(unsigned short *)&ROM_DATA[(A)]))
+#define FETCH32ROM(A) ( (*(unsigned int *)&ROM_DATA[(A)] << 16) | (*(unsigned int *)&ROM_DATA[(A)] >> 16) )
+#endif
 
 #if GNW_TARGET_MARIO !=0 || GNW_TARGET_ZELDA!=0
 
