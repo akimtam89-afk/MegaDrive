@@ -25,7 +25,7 @@ idf_component_register(
         "${GWENESIS_DIR}/sound"
         "${GWENESIS_DIR}/vdp"
 
-    REQUIRES driver fatfs sdmmc
+    REQUIRES driver fatfs sdmmc nofrendo_core
 )
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
