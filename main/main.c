@@ -317,6 +317,7 @@ void app_main(void)
                 }
             }
         }
-        /* Timed select() lets the idle task run and prevents watchdog resets. */
+        /* Explicit yield also protects against VFS implementations without select timeout support. */
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
