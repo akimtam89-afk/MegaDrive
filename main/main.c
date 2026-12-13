@@ -17,14 +17,19 @@
 #define WIDTH 320
 #define HEIGHT 240
 
-/* XPT2046 touch controller: bit-banged GPIO to avoid the TFT SPI2 bus. */
+/* XPT2046 on its own HSPI/SPI3 bus, matching the working Arduino sketch. */
 #define TOUCH_CLK  25
 #define TOUCH_MOSI 32
 #define TOUCH_MISO 39
 #define TOUCH_CS   33
 #define TOUCH_IRQ  36
-static const char *TAG = "CYD_DISPLAY_TEST";
+#define RAW_X_MIN 150
+#define RAW_X_MAX 3820
+#define RAW_Y_MIN 500
+#define RAW_Y_MAX 3625
+static const char *TAG = "CYD_TOUCH_CAL";
 static spi_device_handle_t tft;
+static spi_device_handle_t touch;
 
 static void glyph5x7(char c, uint8_t g[5])
 {
@@ -159,64 +164,70 @@ static void init_tft(void)
 
 
 
-static void touch_gpio_init(void)
+static void touch_init(void)
 {
-    gpio_config_t out = {
-        .pin_bit_mask = (1ULL << TOUCH_CLK) | (1ULL << TOUCH_MOSI) | (1ULL << TOUCH_CS),
-        .mode = GPIO_MODE_OUTPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE
-    };
-    ESP_ERROR_CHECK(gpio_config(&out));
-    gpio_config_t in = {
-        .pin_bit_mask = (1ULL << TOUCH_MISO) | (1ULL << TOUCH_IRQ),
+    gpio_config_t irq = {
+        .pin_bit_mask = (1ULL << TOUCH_IRQ),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE
     };
-    ESP_ERROR_CHECK(gpio_config(&in));
-    gpio_set_level(TOUCH_CS, 1);
-    gpio_set_level(TOUCH_CLK, 0);
+    ESP_ERROR_CHECK(gpio_config(&irq));
+
+    spi_bus_config_t bus = {
+        .mosi_io_num = TOUCH_MOSI,
+        .miso_io_num = TOUCH_MISO,
+        .sclk_io_num = TOUCH_CLK,
+        .quadwp_io_num = -1,
+        .quadhd_io_num = -1,
+        .max_transfer_sz = 4
+    };
+    ESP_ERROR_CHECK(spi_bus_initialize(SPI3_HOST, &bus, SPI_DMA_DISABLED));
+
+    spi_device_interface_config_t dev = {
+        .clock_speed_hz = 2000000,
+        .mode = 0,
+        .spics_io_num = TOUCH_CS,
+        .queue_size = 1
+    };
+    ESP_ERROR_CHECK(spi_bus_add_device(SPI3_HOST, &dev, &touch));
 }
 
 static uint16_t touch_read12(uint8_t command)
 {
-    uint16_t value = 0;
-    gpio_set_level(TOUCH_CS, 0);
-    for (int bit = 7; bit >= 0; --bit) {
-        gpio_set_level(TOUCH_CLK, 0);
-        gpio_set_level(TOUCH_MOSI, (command >> bit) & 1);
-        esp_rom_delay_us(2);
-        gpio_set_level(TOUCH_CLK, 1);
-        esp_rom_delay_us(2);
-    }
-    gpio_set_level(TOUCH_CLK, 0);
-    gpio_set_level(TOUCH_MOSI, 0);
-    for (int bit = 0; bit < 12; ++bit) {
-        gpio_set_level(TOUCH_CLK, 1);
-        esp_rom_delay_us(2);
-        value = (uint16_t)((value << 1) | (gpio_get_level(TOUCH_MISO) ? 1 : 0));
-        gpio_set_level(TOUCH_CLK, 0);
-        esp_rom_delay_us(2);
-    }
-    gpio_set_level(TOUCH_CS, 1);
-    return value;
+    uint8_t tx[3] = { command, 0, 0 };
+    uint8_t rx[3] = { 0, 0, 0 };
+    spi_transaction_t t = {
+        .length = 24,
+        .rxlength = 24,
+        .tx_buffer = tx,
+        .rx_buffer = rx
+    };
+    ESP_ERROR_CHECK(spi_device_polling_transmit(touch, &t));
+    return (uint16_t)((((uint16_t)rx[1] << 8) | rx[2]) >> 3) & 0x0FFF;
 }
 
 static bool touch_read(uint16_t *raw_x, uint16_t *raw_y)
 {
     if (gpio_get_level(TOUCH_IRQ) != 0) return false;
-    /* Average a few samples to reduce noise from the resistive panel. */
+
     uint32_t sx = 0, sy = 0;
     for (int i = 0; i < 5; ++i) {
-        sx += touch_read12(0xD0); /* X position */
-        sy += touch_read12(0x90); /* Y position */
+        sx += touch_read12(0xD0);
+        sy += touch_read12(0x90);
     }
     *raw_x = (uint16_t)(sx / 5);
     *raw_y = (uint16_t)(sy / 5);
     return true;
+}
+
+static int map_clamped(uint16_t value, int raw_min, int raw_max, int screen_max)
+{
+    int32_t mapped = ((int32_t)value - raw_min) * screen_max / (raw_max - raw_min);
+    if (mapped < 0) mapped = 0;
+    if (mapped > screen_max) mapped = screen_max;
+    return (int)mapped;
 }
 
 static void draw_touch_screen(void)
@@ -249,37 +260,35 @@ static void draw_touch_marker(int x, int y)
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "CYD XPT2046 touch test starting");
+    ESP_LOGI(TAG, "CYD XPT2046 calibrated touch test starting");
     init_tft();
-    touch_gpio_init();
+    touch_init();
     draw_touch_screen();
 
-    int old_x = -1, old_y = -1;
     while (1) {
         uint16_t raw_x = 0, raw_y = 0;
         if (touch_read(&raw_x, &raw_y)) {
-            ESP_LOGI(TAG, "Touch raw X=%u Y=%u", raw_x, raw_y);
+            int screen_x = map_clamped(raw_x, RAW_X_MIN, RAW_X_MAX, WIDTH - 1);
+            int screen_y = map_clamped(raw_y, RAW_Y_MIN, RAW_Y_MAX, HEIGHT - 1);
+
+            ESP_LOGI(TAG, "Raw X=%u Y=%u -> Screen X=%d Y=%d",
+                     raw_x, raw_y, screen_x, screen_y);
+
             draw_number_field(78, raw_x);
             draw_number_field(98, raw_y);
+            draw_number_field(122, (uint16_t)screen_x);
+            draw_number_field(142, (uint16_t)screen_y);
 
-            /* Temporary visual locator only; raw axes are not calibrated yet. */
-            int px = 10 + (int)((uint32_t)raw_x * 300 / 4095);
-            int py = 125 + (int)((uint32_t)raw_y * 75 / 4095);
-            if (old_x >= 0 && old_y >= 0) {
-                fill_rect(old_x - 6, old_y - 6, 13, 13, 0x0841);
-            }
-            draw_touch_marker(px, py);
-            old_x = px;
-            old_y = py;
+            /* Draw a small green cross exactly at the calibrated screen point. */
+            fill_rect(screen_x - 4, screen_y, 9, 1, 0x07E0);
+            fill_rect(screen_x, screen_y - 4, 1, 9, 0x07E0);
+
             while (gpio_get_level(TOUCH_IRQ) == 0) {
                 vTaskDelay(pdMS_TO_TICKS(20));
             }
-            vTaskDelay(pdMS_TO_TICKS(80));
-            /* Restore the raw values and instructions after releasing. */
-            draw_touch_screen();
-            old_x = old_y = -1;
+            vTaskDelay(pdMS_TO_TICKS(30));
         } else {
-            vTaskDelay(pdMS_TO_TICKS(15));
+            vTaskDelay(pdMS_TO_TICKS(10));
         }
     }
 }
