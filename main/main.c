@@ -15,6 +15,13 @@
 #define TFT_BL   21
 #define WIDTH 320
 #define HEIGHT 240
+
+/* XPT2046 touch controller: bit-banged GPIO to avoid the TFT SPI2 bus. */
+#define TOUCH_CLK  25
+#define TOUCH_MOSI 32
+#define TOUCH_MISO 39
+#define TOUCH_CS   33
+#define TOUCH_IRQ  36
 static const char *TAG = "CYD_DISPLAY_TEST";
 static spi_device_handle_t tft;
 
@@ -149,25 +156,129 @@ static void init_tft(void)
     tft_command(0x29); vTaskDelay(pdMS_TO_TICKS(100));
 }
 
+
+
+static void touch_gpio_init(void)
+{
+    gpio_config_t out = {
+        .pin_bit_mask = (1ULL << TOUCH_CLK) | (1ULL << TOUCH_MOSI) | (1ULL << TOUCH_CS),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE
+    };
+    ESP_ERROR_CHECK(gpio_config(&out));
+    gpio_config_t in = {
+        .pin_bit_mask = (1ULL << TOUCH_MISO) | (1ULL << TOUCH_IRQ),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE
+    };
+    ESP_ERROR_CHECK(gpio_config(&in));
+    gpio_set_level(TOUCH_CS, 1);
+    gpio_set_level(TOUCH_CLK, 0);
+}
+
+static uint16_t touch_read12(uint8_t command)
+{
+    uint16_t value = 0;
+    gpio_set_level(TOUCH_CS, 0);
+    for (int bit = 7; bit >= 0; --bit) {
+        gpio_set_level(TOUCH_CLK, 0);
+        gpio_set_level(TOUCH_MOSI, (command >> bit) & 1);
+        ets_delay_us(2);
+        gpio_set_level(TOUCH_CLK, 1);
+        ets_delay_us(2);
+    }
+    gpio_set_level(TOUCH_CLK, 0);
+    gpio_set_level(TOUCH_MOSI, 0);
+    for (int bit = 0; bit < 12; ++bit) {
+        gpio_set_level(TOUCH_CLK, 1);
+        ets_delay_us(2);
+        value = (uint16_t)((value << 1) | (gpio_get_level(TOUCH_MISO) ? 1 : 0));
+        gpio_set_level(TOUCH_CLK, 0);
+        ets_delay_us(2);
+    }
+    gpio_set_level(TOUCH_CS, 1);
+    return value;
+}
+
+static bool touch_read(uint16_t *raw_x, uint16_t *raw_y)
+{
+    if (gpio_get_level(TOUCH_IRQ) != 0) return false;
+    /* Average a few samples to reduce noise from the resistive panel. */
+    uint32_t sx = 0, sy = 0;
+    for (int i = 0; i < 5; ++i) {
+        sx += touch_read12(0xD0); /* X position */
+        sy += touch_read12(0x90); /* Y position */
+    }
+    *raw_x = (uint16_t)(sx / 5);
+    *raw_y = (uint16_t)(sy / 5);
+    return true;
+}
+
+static void draw_touch_screen(void)
+{
+    fill_rect(0, 0, WIDTH, HEIGHT, 0x0841);
+    fill_rect(0, 0, WIDTH, 34, 0x001F);
+    draw_text(10, 13, "XPT2046 TOUCH TEST", 0xFFFF, 0x001F);
+    draw_text(12, 54, "TOUCH THE SCREEN", 0x07E0, 0x0841);
+    draw_text(12, 78, "RAW X:", 0xFFFF, 0x0841);
+    draw_text(12, 98, "RAW Y:", 0xFFFF, 0x0841);
+    draw_text(12, 146, "TRY ALL FOUR CORNERS", 0xFFE0, 0x0841);
+    draw_text(12, 170, "AND THE CENTER", 0xFFE0, 0x0841);
+    draw_text(12, 214, "BIT-BANG GPIO TEST", 0x7BEF, 0x0841);
+}
+
+static void draw_number_field(int y, uint16_t value)
+{
+    char text[20];
+    snprintf(text, sizeof(text), "%4u", (unsigned)value);
+    fill_rect(90, y - 2, 90, 12, 0x0841);
+    draw_text(90, y, text, 0xFFFF, 0x0841);
+}
+
+static void draw_touch_marker(int x, int y)
+{
+    if (x < 2 || x >= WIDTH - 2 || y < 2 || y >= HEIGHT - 2) return;
+    fill_rect(x - 5, y, 11, 1, 0xF800);
+    fill_rect(x, y - 5, 1, 11, 0xF800);
+}
+
 void app_main(void)
 {
-    ESP_LOGI(TAG, "CYD ILI9341 display test starting");
+    ESP_LOGI(TAG, "CYD XPT2046 touch test starting");
     init_tft();
+    touch_gpio_init();
+    draw_touch_screen();
 
-    fill_rect(0,0,WIDTH,HEIGHT,0x0841);
-    fill_rect(0,0,WIDTH,36,0x001F);
-    draw_text(12,14,"DENDY / NES",0xFFFF,0x001F);
-    draw_text(12,58,"CYD DISPLAY TEST",0x07E0,0x0841);
-    draw_text(12,82,"ILI9341 320 X 240",0xFFFF,0x0841);
+    int old_x = -1, old_y = -1;
+    while (1) {
+        uint16_t raw_x = 0, raw_y = 0;
+        if (touch_read(&raw_x, &raw_y)) {
+            ESP_LOGI(TAG, "Touch raw X=%u Y=%u", raw_x, raw_y);
+            draw_number_field(54, raw_x);
+            draw_number_field(78, raw_y);
 
-    /* Color bars verify RGB565 order and full-screen addressing. */
-    fill_rect(16,122,44,24,0xF800);
-    fill_rect(68,122,44,24,0x07E0);
-    fill_rect(120,122,44,24,0x001F);
-    fill_rect(172,122,44,24,0xFFFF);
-    fill_rect(224,122,44,24,0xFFE0);
-    draw_text(16,164,"RED GREEN BLUE WHITE YELLOW",0xFFFF,0x0841);
-    draw_text(16,198,"DISPLAY OK - TOUCH NEXT",0x07E0,0x0841);
-    ESP_LOGI(TAG, "Display test pattern drawn");
-    while (1) vTaskDelay(pdMS_TO_TICKS(1000));
+            /* Temporary visual locator only; raw axes are not calibrated yet. */
+            int px = (int)((uint32_t)raw_x * (WIDTH - 1) / 4095);
+            int py = (int)((uint32_t)raw_y * (HEIGHT - 1) / 4095);
+            if (old_x >= 0 && old_y >= 0) {
+                fill_rect(old_x - 6, old_y - 6, 13, 13, 0x0841);
+            }
+            draw_touch_marker(px, py);
+            old_x = px;
+            old_y = py;
+            while (gpio_get_level(TOUCH_IRQ) == 0) {
+                vTaskDelay(pdMS_TO_TICKS(20));
+            }
+            vTaskDelay(pdMS_TO_TICKS(80));
+            /* Restore the raw values and instructions after releasing. */
+            draw_touch_screen();
+            old_x = old_y = -1;
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(15));
+        }
+    }
 }
