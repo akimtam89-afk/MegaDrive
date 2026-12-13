@@ -7,6 +7,7 @@
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 
 #define TFT_MOSI 13
 #define TFT_SCLK 14
@@ -187,18 +188,18 @@ static uint16_t touch_read12(uint8_t command)
     for (int bit = 7; bit >= 0; --bit) {
         gpio_set_level(TOUCH_CLK, 0);
         gpio_set_level(TOUCH_MOSI, (command >> bit) & 1);
-        ets_delay_us(2);
+        esp_rom_delay_us(2);
         gpio_set_level(TOUCH_CLK, 1);
-        ets_delay_us(2);
+        esp_rom_delay_us(2);
     }
     gpio_set_level(TOUCH_CLK, 0);
     gpio_set_level(TOUCH_MOSI, 0);
     for (int bit = 0; bit < 12; ++bit) {
         gpio_set_level(TOUCH_CLK, 1);
-        ets_delay_us(2);
+        esp_rom_delay_us(2);
         value = (uint16_t)((value << 1) | (gpio_get_level(TOUCH_MISO) ? 1 : 0));
         gpio_set_level(TOUCH_CLK, 0);
-        ets_delay_us(2);
+        esp_rom_delay_us(2);
     }
     gpio_set_level(TOUCH_CS, 1);
     return value;
@@ -258,12 +259,12 @@ void app_main(void)
         uint16_t raw_x = 0, raw_y = 0;
         if (touch_read(&raw_x, &raw_y)) {
             ESP_LOGI(TAG, "Touch raw X=%u Y=%u", raw_x, raw_y);
-            draw_number_field(54, raw_x);
-            draw_number_field(78, raw_y);
+            draw_number_field(78, raw_x);
+            draw_number_field(98, raw_y);
 
             /* Temporary visual locator only; raw axes are not calibrated yet. */
-            int px = (int)((uint32_t)raw_x * (WIDTH - 1) / 4095);
-            int py = (int)((uint32_t)raw_y * (HEIGHT - 1) / 4095);
+            int px = 10 + (int)((uint32_t)raw_x * 300 / 4095);
+            int py = 125 + (int)((uint32_t)raw_y * 75 / 4095);
             if (old_x >= 0 && old_y >= 0) {
                 fill_rect(old_x - 6, old_y - 6, 13, 13, 0x0841);
             }
