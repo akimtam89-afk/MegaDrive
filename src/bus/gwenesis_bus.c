@@ -99,6 +99,18 @@ int load_cartridge_from_file(const char *path)
     z80_set_memory(ZRAM);
     z80_pulse_reset();
     set_region();
+
+    /*
+     * Initialize the emulator devices only after the ROM is available.
+     * The 68000 reset vector is fetched through the SD-backed ROM cache.
+     */
+    power_on();
+    gwenesis_vdp_reset();
+    m68k_pulse_reset();
+
+    printf("GWENESIS CORE INIT OK: 68000 PC=0x%06X SP=0x%08X\\n",
+           (unsigned int)m68k_get_reg(M68K_REG_PC),
+           (unsigned int)m68k_get_reg(M68K_REG_SP));
     return 0;
 }
 #elif GNW_TARGET_MARIO != 0 | GNW_TARGET_ZELDA != 0
