@@ -16,6 +16,7 @@
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 #include "driver/sdspi_host.h"
+#include "gwenesis_bus.h"
 
 #define TFT_MOSI 13
 #define TFT_SCLK 14
@@ -226,10 +227,14 @@ static void show_selected(size_t index)
     size_t got=fread(header,1,sizeof(header),f);
     fclose(f);
 
+    int core_load = load_cartridge_from_file(path);
+
     ESP_LOGI(TAG,"SELECTED: %s",games[index]);
     ESP_LOGI(TAG,"ROM SIZE: %ld bytes",size);
     ESP_LOGI(TAG,"HEADER BYTES READ: %u",(unsigned)got);
-    if (got==sizeof(header)) ESP_LOGI(TAG,"ROM FILE OPENED; GAME EXECUTION NOT IMPLEMENTED YET");
+    if (got==sizeof(header)) ESP_LOGI(TAG,"ROM HEADER READ");
+    if (core_load != 0) ESP_LOGE(TAG,"ROM CACHE INITIALIZATION FAILED");
+    else ESP_LOGI(TAG,"ROM SD CACHE READY; CPU NOT STARTED");
 
     fill_rect(0,0,WIDTH,HEIGHT,0x0841);
     fill_rect(0,0,WIDTH,34,0x001F);
@@ -240,7 +245,8 @@ static void show_selected(size_t index)
     draw_text(12,88,info,0x07E0,0x0841);
     snprintf(info,sizeof(info),"HEADER %u OF 16",(unsigned)got);
     draw_text(12,108,info,0x07E0,0x0841);
-    draw_text(12,150,"GAME CORE NOT STARTED",0xFFE0,0x0841);
+    draw_text(12,150,core_load==0?"ROM CACHE READY":"ROM CACHE FAILED",0xFFE0,0x0841);
+    draw_text(12,170,"GAME CORE NOT STARTED",0xFFFF,0x0841);
     draw_text(12,172,"PRESS RESET TO RETURN",0xFFFF,0x0841);
 }
 
