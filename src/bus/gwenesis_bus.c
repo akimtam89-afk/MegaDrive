@@ -108,7 +108,7 @@ int load_cartridge_from_file(const char *path)
     gwenesis_vdp_reset();
     m68k_pulse_reset();
 
-    printf("GWENESIS CORE INIT OK: 68000 PC=0x%06X SP=0x%08X\\n",
+    printf("GWENESIS CORE INIT OK: 68000 PC=0x%06X SP=0x%08X\n",
            (unsigned int)m68k_get_reg(M68K_REG_PC),
            (unsigned int)m68k_get_reg(M68K_REG_SP));
     return 0;
