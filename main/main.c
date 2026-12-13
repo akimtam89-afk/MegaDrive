@@ -201,7 +201,7 @@ static void draw_menu(const char *status)
     for (size_t i=0;i<game_count && i<8;i++) {
         int y=72+(int)i*20;
         char line[48];
-        snprintf(line,sizeof(line),"%02u %s",(unsigned)(i+1),games[i]);
+        snprintf(line,sizeof(line),"%02u %.44s",(unsigned)(i+1),games[i]);
         if (strlen(line)>49) line[49]='\0';
         draw_text(12,y,line,0xFFFF,0x0841);
     }
